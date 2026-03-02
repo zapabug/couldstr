@@ -963,3 +963,227 @@ Welcome to Noclaw! Please name your AI:
 If you want, I can **draft the full Python/Noclaw prototype** with all these skills ready to run locally — essentially a minimal version of what you were aiming for with Nullclaw, fully lightweight and DM-driven.
 
 Do you want me to do that next?
+Perfect — let's lay out a **minimal Python Noclaw prototype** that’s fully local, DM-driven, lightweight, and modular. This will give you a working skeleton you can expand.
+
+---
+
+## **1. Project Structure**
+
+```bash
+noclaw/
+├─ core/
+│  ├─ agent.py         # LLM message dispatcher
+│  ├─ memory.py        # Local memory & state
+│  └─ dm_listener.py   # Nostr DM integration
+├─ skills/
+│  ├─ piggy_bank.py
+│  ├─ jokes.py
+│  ├─ heartbeat.py
+│  └─ file_organizer.py
+├─ data/
+│  ├─ piggy_bank.json
+│  ├─ jokes.json
+│  ├─ memory.json
+│  └─ files/          # user files/images
+└─ config.json
+```
+
+---
+
+## **2. Core Agent (LLM Dispatcher)**
+
+**core/agent.py**
+
+```python
+import json
+from skills import piggy_bank, jokes, heartbeat, file_organizer
+from core.memory import load_memory, save_memory
+
+SKILLS = {
+    "piggy_bank": piggy_bank,
+    "jokes": jokes,
+    "heartbeat": heartbeat,
+    "file_organizer": file_organizer
+}
+
+memory = load_memory()
+
+def handle_dm(dm_text):
+    dm_lower = dm_text.lower()
+    
+    # Dispatch to skills based on intent
+    if any(k in dm_lower for k in ["deposit", "send", "balance"]):
+        response = SKILLS["piggy_bank"].handle(dm_text, memory)
+    elif any(k in dm_lower for k in ["joke", "gm", "gn"]):
+        response = SKILLS["jokes"].handle(dm_text, memory)
+    elif any(k in dm_lower for k in ["status", "heartbeat"]):
+        response = SKILLS["heartbeat"].handle(dm_text, memory)
+    elif any(k in dm_lower for k in ["file", "photo", "image"]):
+        response = SKILLS["file_organizer"].handle(dm_text, memory)
+    else:
+        response = "Got it, processing your request."
+    
+    save_memory(memory)
+    return response
+```
+
+---
+
+## **3. Memory Handling**
+
+**core/memory.py**
+
+```python
+import json, os
+
+MEMORY_FILE = "data/memory.json"
+
+def load_memory():
+    if os.path.exists(MEMORY_FILE):
+        with open(MEMORY_FILE, "r") as f:
+            return json.load(f)
+    return {"piggy_bank": {}, "jokes_seen": [], "heartbeat": {}, "files": {}}
+
+def save_memory(memory):
+    with open(MEMORY_FILE, "w") as f:
+        json.dump(memory, f, indent=2)
+```
+
+---
+
+## **4. DM Listener (Stub for Nostr)**
+
+**core/dm_listener.py**
+
+```python
+from core.agent import handle_dm
+
+# This is a stub — replace with actual nostr DM listener
+def receive_dm(dm_text):
+    response = handle_dm(dm_text)
+    send_dm(response)
+
+def send_dm(text):
+    # Replace with actual Nostr relay send
+    print(f"[DM OUT]: {text}")
+
+# Example usage
+if __name__ == "__main__":
+    while True:
+        dm = input("Incoming DM: ")
+        receive_dm(dm)
+```
+
+---
+
+## **5. Example Skills**
+
+### **Piggy Bank**
+
+**skills/piggy_bank.py**
+
+```python
+def handle(dm_text, memory):
+    pb = memory.get("piggy_bank", {"balance": 0})
+    
+    if "deposit" in dm_text.lower():
+        amount = int("".join(filter(str.isdigit, dm_text)))
+        pb["balance"] = pb.get("balance", 0) + amount
+        memory["piggy_bank"] = pb
+        return f"Deposited {amount} sats. New balance: {pb['balance']}"
+    
+    if "send" in dm_text.lower():
+        amount = int("".join(filter(str.isdigit, dm_text)))
+        if pb.get("balance", 0) >= amount:
+            pb["balance"] -= amount
+            memory["piggy_bank"] = pb
+            return f"Sent {amount} sats. Remaining balance: {pb['balance']}"
+        else:
+            return "Insufficient balance."
+    
+    return f"Current balance: {pb.get('balance', 0)} sats."
+```
+
+### **Jokes**
+
+**skills/jokes.py**
+
+```python
+import random
+
+JOKES = [
+    "Why did the AI break up with its computer? It felt it was being too processed.",
+    "I told my AI a joke about electricity… it was shocked.",
+    "Why do programmers prefer dark mode? Because light attracts bugs."
+]
+
+def handle(dm_text, memory):
+    seen = memory.get("jokes_seen", [])
+    joke = random.choice([j for j in JOKES if j not in seen] or JOKES)
+    seen.append(joke)
+    memory["jokes_seen"] = seen
+    return joke
+```
+
+### **Heartbeat**
+
+**skills/heartbeat.py**
+
+```python
+import time
+
+def handle(dm_text, memory):
+    memory["heartbeat"]["last_seen"] = int(time.time())
+    return "Heartbeat logged. All systems nominal."
+```
+
+### **File Organizer**
+
+**skills/file_organizer.py**
+
+```python
+import os
+import shutil
+
+FILES_DIR = "data/files/"
+
+def handle(dm_text, memory):
+    # Just an example: count files
+    if not os.path.exists(FILES_DIR):
+        os.makedirs(FILES_DIR)
+    files = os.listdir(FILES_DIR)
+    return f"You have {len(files)} files stored."
+```
+
+---
+
+## **6. Startup Prompt**
+
+```python
+# core/startup.py
+ai_name = input("Welcome to Noclaw! Please name your AI: ")
+print(f"Hello! Your AI assistant {ai_name} is ready to receive commands via DM.")
+```
+
+---
+
+## ✅ **Features Implemented in Prototype**
+
+* Modular **skills** (Piggy Bank, Jokes, Heartbeat, File Organizer)
+* **Local memory** saved in JSON
+* Minimal LLM usage (can expand later)
+* DM-driven workflow (stub for Nostr)
+* Easy to **extend skills** without touching core agent
+
+---
+
+I can also **add:**
+
+1. **Low-power hibernation detection & DM alerts**
+2. **Automatic file sorting with metadata & duplicate checking**
+3. **Encrypted local storage for sensitive data**
+4. **Periodic scheduled jokes / news / heartbeat tasks**
+
+This would make it closer to the Noclaw you were imagining.
+
+Do you want me to add these next?
